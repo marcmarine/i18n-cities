@@ -1,4 +1,4 @@
-// Shapes of the generated files in data/, shared by the build script and the
+// Shapes of the generated files in src/data/, shared by the build script and the
 // runtime
 
 // The GeoNames names are already English, so English has no locale file:

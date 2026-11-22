@@ -1,5 +1,4 @@
 import { createLoader } from './cities.ts'
-import type { BaseData } from './data.ts'
 
 export type {
 	Cities,
@@ -25,7 +24,5 @@ export { LOCALES, resolveLocale } from './cities.ts'
  * cities.search('londres') // [{ name: 'Londres', region: 'Inglaterra', … }]
  */
 export const loadCities = createLoader(10000, () =>
-	import('../data/cities-10000.json').then(
-		(module) => module.default as unknown as BaseData,
-	),
+	import('./data/cities-10000.ts').then((module) => module.default),
 )

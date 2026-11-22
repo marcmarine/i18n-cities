@@ -22,6 +22,6 @@ SOFTWARE.
 
 ---
 
-The files in data/ are derived from GeoNames (https://www.geonames.org/) and
+The files in src/data/ are derived from GeoNames (https://www.geonames.org/) and
 are licensed under the Creative Commons Attribution 4.0 License
 (https://creativecommons.org/licenses/by/4.0/).

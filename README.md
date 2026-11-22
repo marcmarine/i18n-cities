@@ -112,7 +112,7 @@ Names without a translation keep the GeoNames name.
 
 ## Data
 
-`data/` is generated from the GeoNames dumps and committed:
+`src/data/` is generated from the GeoNames dumps and committed:
 
 ```sh
 bun run build:data
@@ -122,4 +122,4 @@ The script downloads `cities1000`, `admin1CodesASCII`, `countryInfo` and `altern
 
 ## License
 
-The code is MIT. The data in `data/` is derived from [GeoNames](https://www.geonames.org/) and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The code is MIT. The data in `src/data/` is derived from [GeoNames](https://www.geonames.org/) and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

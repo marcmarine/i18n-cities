@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import base from '../data/cities-1000.json'
-import { BASE_LOCALE, type BaseData, LOCALES, type LocaleData } from './data.ts'
+import base from './data/cities-1000.ts'
+import { BASE_LOCALE, LOCALES, type LocaleData } from './data.ts'
 import { normalize } from './normalize.ts'
 
 describe('normalize', () => {
@@ -27,7 +27,7 @@ describe('normalize', () => {
 	// Fails when the data has a letter with diacritics that is not in the
 	// table
 	test('strips every diacritic in the data', async () => {
-		const { cities, regions, countries } = base as unknown as BaseData
+		const { cities, regions, countries } = base
 		const names = [
 			...cities.map((city) => city[1]),
 			...Object.values(regions),
@@ -35,7 +35,7 @@ describe('normalize', () => {
 		]
 		for (const locale of LOCALES) {
 			if (locale === BASE_LOCALE) continue
-			const data: LocaleData = (await import(`../data/locales/${locale}.json`))
+			const data: LocaleData = (await import(`./data/locales/${locale}.ts`))
 				.default
 			names.push(
 				...Object.values(data.cities),
