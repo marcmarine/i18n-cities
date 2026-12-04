@@ -3,7 +3,15 @@ import { loadCities as load10000 } from './10000.ts'
 import type { Cities, Locales } from './cities.ts'
 import type { Size } from './data.ts'
 
-export type { Cities, City, Locale, Size } from './cities.ts'
+export type {
+	Cities,
+	City,
+	Coordinates,
+	Locale,
+	NearbyCity,
+	NearestOptions,
+	Size,
+} from './cities.ts'
 export { LOCALES, resolveLocale, SIZES } from './cities.ts'
 
 export type LoadOptions = {

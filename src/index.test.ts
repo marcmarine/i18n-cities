@@ -3,6 +3,17 @@ import { type City, loadCities, resolveLocale, SIZES } from '.'
 
 const label = (city: City) => [city.name, city.region, city.country].join(', ')
 
+// Great-circle distance in km, to check `nearest` against
+function haversine(latitude: number, longitude: number, city: City) {
+	const radians = Math.PI / 180
+	const lat1 = latitude * radians
+	const lat2 = city.latitude * radians
+	const sinLat = Math.sin((lat2 - lat1) / 2)
+	const sinLon = Math.sin(((city.longitude - longitude) * radians) / 2)
+	const a = sinLat ** 2 + Math.cos(lat1) * Math.cos(lat2) * sinLon ** 2
+	return 2 * 6371 * Math.asin(Math.sqrt(a))
+}
+
 describe.each(SIZES)('loadCities, size %d', (size) => {
 	const english = loadCities({ locale: 'en', size })
 	const spanish = loadCities({ locale: 'es', size })
@@ -109,6 +120,113 @@ describe.each(SIZES)('loadCities, size %d', (size) => {
 		expect(city.latitude).toBeCloseTo(41.39, 1)
 		expect(city.longitude).toBeCloseTo(2.16, 1)
 		expect(city.population).toBeGreaterThan(1_000_000)
+	})
+
+	test('finds the nearest city to a point', async () => {
+		const [city] = (await spanish).nearest({
+			latitude: 41.3874,
+			longitude: 2.1686,
+		})
+		expect(label(city)).toBe('Barcelona, Cataluña, España')
+		expect(city.distance).toBeLessThan(2)
+	})
+
+	test('takes a city as the point', async () => {
+		const cities = await english
+		const [madrid] = cities.search('madrid')
+		const [itself] = cities.nearest(madrid)
+		expect(itself).toEqual({ ...madrid, distance: 0 })
+	})
+
+	test('measures great-circle distances in km', async () => {
+		const cities = await english
+		const [madrid] = cities.search('madrid')
+		const [{ id }] = cities.search('barcelona')
+		const barcelona = cities
+			.nearest(madrid, { limit: Infinity, maxDistance: 600 })
+			.find((city) => city.id === id)
+		expect(barcelona?.distance).toBeCloseTo(505, -1)
+	})
+
+	test('sorts by distance and limits the results', async () => {
+		const results = (await english).nearest(
+			{ latitude: 48.8566, longitude: 2.3522 },
+			{ limit: 5 },
+		)
+		expect(results).toHaveLength(5)
+		const distances = results.map((city) => city.distance)
+		expect(distances).toEqual(distances.toSorted((a, b) => a - b))
+		expect((await english).nearest(results[0])).toHaveLength(20)
+	})
+
+	test('wraps around the antimeridian', async () => {
+		const cities = await english
+		const [east] = cities.nearest({ latitude: -16.5, longitude: 179.99 })
+		const [west] = cities.nearest({ latitude: -16.5, longitude: -179.99 })
+		const [wrapped] = cities.nearest({ latitude: -16.5, longitude: 540.01 })
+		expect(east.countryCode).toBe('FJ')
+		expect(east.distance).toBeLessThan(300)
+		expect(west.id).toBe(east.id)
+		// The two points are 2.1 km apart
+		expect(Math.abs(west.distance - east.distance)).toBeLessThan(2.2)
+		expect(wrapped.id).toBe(west.id)
+		expect(wrapped.distance).toBeCloseTo(west.distance, 6)
+	})
+
+	test.each([
+		// Far from any city, where approximations pick the wrong one
+		[-80, 40],
+		[-80, -150],
+		[-70, 100],
+		[-50, 70],
+		[0, -140],
+		[85, 30],
+		[65, -179.5],
+		[45, 10],
+	])('finds the closest city to %d, %d', async (latitude, longitude) => {
+		const cities = await english
+		const exact = cities.all
+			.map((city) => ({ city, distance: haversine(latitude, longitude, city) }))
+			.reduce((best, next) => (next.distance < best.distance ? next : best))
+		const [nearest] = cities.nearest({ latitude, longitude })
+		expect(nearest.id).toBe(exact.city.id)
+		expect(nearest.distance).toBeCloseTo(exact.distance, 6)
+	})
+
+	test('leaves out cities farther than maxDistance', async () => {
+		const cities = await english
+		const ocean = { latitude: 0, longitude: -140 }
+		expect(cities.nearest(ocean, { maxDistance: 100 })).toEqual([])
+		const near = cities.nearest(
+			{ latitude: 41.3874, longitude: 2.1686 },
+			{ limit: Infinity, maxDistance: 20 },
+		)
+		expect(near.length).toBeGreaterThan(1)
+		expect(near.every((city) => city.distance <= 20)).toBe(true)
+	})
+
+	test('returns every city when the limit is unbounded', async () => {
+		const cities = await english
+		const results = cities.nearest(
+			{ latitude: 0, longitude: 0 },
+			{ limit: Infinity },
+		)
+		expect(results).toHaveLength(cities.all.length)
+	})
+
+	test('returns nothing for a limit under 1', async () => {
+		expect(
+			(await english).nearest({ latitude: 0, longitude: 0 }, { limit: 0 }),
+		).toEqual([])
+	})
+
+	test.each([
+		[Number.NaN, 0],
+		[0, Number.POSITIVE_INFINITY],
+		[91, 0],
+	])('rejects invalid coordinates: %d, %d', async (latitude, longitude) => {
+		const cities = await english
+		expect(() => cities.nearest({ latitude, longitude })).toThrow(RangeError)
 	})
 })
 

@@ -88,6 +88,28 @@ const english = await loadCities({ locale: 'en' })
 english.get(id)?.name // 'London'
 ```
 
+### `cities.nearest({ latitude, longitude }, { limit?, maxDistance? })`
+
+The cities closest to a point, nearest first, each with its `distance` in km. Ties go to the larger city. Takes anything with `latitude` and `longitude` in degrees, such as the browser's coordinates or another city:
+
+```ts
+navigator.geolocation.getCurrentPosition(({ coords }) => {
+	const [city] = cities.nearest(coords)
+	// { name: 'Barcelona', …, distance: 1.2 }
+})
+
+cities.nearest(city, { limit: 6 }).slice(1) // the 5 closest to `city`, without itself
+```
+
+- `limit`: defaults to 20. `Infinity` returns every match.
+- `maxDistance`: in km. Cities farther away are left out, so a point at sea may get `[]`.
+
+Throws a `RangeError` for coordinates that are not finite numbers or a latitude outside ±90. Each result is a copy of the `City`, so compare by `id`.
+
+The coordinates are indexed on the first call, so lists that are never asked for the nearest city pay nothing for it. A call goes through every city, which takes under 1 ms for the `1000` list on a laptop.
+
+The `timezone` of the nearest city is a guess for the point: near a time zone border, at sea or in sparsely populated areas the closest city may be in another zone. With `size: 10000` the nearest city may also be far from rural places, since small towns are not listed; to find where someone is, prefer `1000`.
+
 ### `cities.all`
 
 Every city in the list, largest first.

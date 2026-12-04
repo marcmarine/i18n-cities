@@ -27,6 +27,18 @@ export type City = {
 	timezone: string
 }
 
+// Degrees. A `City` or the browser's `GeolocationCoordinates` also fit
+export type Coordinates = { latitude: number; longitude: number }
+
+// Distance in km from the point given to `nearest`
+export type NearbyCity = City & { distance: number }
+
+export type NearestOptions = {
+	limit?: number
+	// In km
+	maxDistance?: number
+}
+
 // Imports of the translations an app ships, e.g.
 // `{ es: () => import('i18n-cities/locales/es') }`. English needs none
 export type Locales = {
@@ -53,6 +65,9 @@ export type Cities = {
 	search(query: string, options?: { limit?: number }): City[]
 	// The city with that GeoNames id, or undefined if it is not in the list
 	get(id: number): City | undefined
+	// The cities closest to a point, nearest first, with their distance in km.
+	// Ties go to the larger city
+	nearest(point: Coordinates, options?: NearestOptions): NearbyCity[]
 }
 
 export function resolveLocale(locale = 'en'): Locale {
@@ -146,6 +161,10 @@ function createCities(
 		]).join('\n')
 	}
 
+	// x, y, z of each city on the unit sphere, built on the first call to
+	// `nearest` so lists that are only searched pay nothing for it
+	let points: Float64Array | undefined
+
 	return {
 		locale,
 		size,
@@ -153,6 +172,47 @@ function createCities(
 
 		get(id) {
 			return byId.get(id)
+		},
+
+		nearest(
+			{ latitude, longitude },
+			{ limit = 20, maxDistance = Infinity } = {},
+		) {
+			if (
+				!Number.isFinite(latitude) ||
+				!Number.isFinite(longitude) ||
+				Math.abs(latitude) > 90
+			) {
+				throw new RangeError(`Invalid coordinates: ${latitude}, ${longitude}`)
+			}
+			const wanted = Math.floor(limit)
+			if (!(wanted >= 1) || !(maxDistance >= 0)) return []
+
+			if (!points) {
+				points = new Float64Array(count * 3)
+				for (let i = 0; i < count; i++) {
+					points.set(toPoint(all[i].latitude, all[i].longitude), i * 3)
+				}
+			}
+			const [x, y, z] = toPoint(latitude, longitude)
+			// Cities are ranked by the squared length of the chord through the
+			// sphere, which grows with the great-circle distance, so the order is
+			// exact and needs no trigonometry per city
+			const maxScore =
+				maxDistance >= Math.PI * EARTH_RADIUS
+					? Infinity
+					: (2 * Math.sin(maxDistance / EARTH_RADIUS / 2)) ** 2
+			const { heap, scores } = closest(points, x, y, z, maxScore, wanted)
+
+			return heap
+				.map((index, k) => ({ index, score: scores[k] }))
+				.sort((a, b) => a.score - b.score || a.index - b.index)
+				.map(({ index, score }) => ({
+					...all[index],
+					// Chord to great-circle arc
+					distance:
+						2 * EARTH_RADIUS * Math.asin(Math.min(1, Math.sqrt(score) / 2)),
+				}))
 		},
 
 		search(query, { limit = 20 } = {}) {
@@ -174,6 +234,84 @@ function createCities(
 				.map(({ index }) => all[index])
 		},
 	}
+}
+
+const RADIANS = Math.PI / 180
+// Mean radius, km
+const EARTH_RADIUS = 6371
+
+// Point on the unit sphere for a latitude and longitude in degrees
+function toPoint(latitude: number, longitude: number) {
+	const lat = latitude * RADIANS
+	const lon = longitude * RADIANS
+	return [
+		Math.cos(lat) * Math.cos(lon),
+		Math.cos(lat) * Math.sin(lon),
+		Math.sin(lat),
+	]
+}
+
+// The `wanted` points closest to x, y, z within `maxScore`, unsorted. A
+// max-heap keeps the best seen, worst on top. Outside `createCities` because
+// engines optimize this loop much better in a function of its own
+function closest(
+	points: Float64Array,
+	x: number,
+	y: number,
+	z: number,
+	maxScore: number,
+	wanted: number,
+) {
+	const heap: number[] = []
+	const scores: number[] = []
+	// Farther, or as far and smaller (later in the list)
+	const worse = (a: number, b: number) =>
+		scores[a] > scores[b] || (scores[a] === scores[b] && heap[a] > heap[b])
+	const swap = (a: number, b: number) => {
+		const score = scores[a]
+		scores[a] = scores[b]
+		scores[b] = score
+		const index = heap[a]
+		heap[a] = heap[b]
+		heap[b] = index
+	}
+
+	for (let i = 0, j = 0; j < points.length; i++, j += 3) {
+		const dx = points[j] - x
+		const dy = points[j + 1] - y
+		const dz = points[j + 2] - z
+		const score = dx * dx + dy * dy + dz * dz
+		if (score > maxScore) continue
+
+		if (heap.length < wanted) {
+			// Sift up
+			let child = heap.push(i) - 1
+			scores[child] = score
+			while (child > 0) {
+				const parent = (child - 1) >> 1
+				if (!worse(child, parent)) break
+				swap(child, parent)
+				child = parent
+			}
+		} else if (score < scores[0]) {
+			// Replace the worst and sift down. Equal scores never get in, so the
+			// earlier, larger city stays
+			heap[0] = i
+			scores[0] = score
+			let parent = 0
+			for (;;) {
+				const left = 2 * parent + 1
+				const right = left + 1
+				let worst = parent
+				if (left < wanted && worse(left, worst)) worst = left
+				if (right < wanted && worse(right, worst)) worst = right
+				if (worst === parent) break
+				swap(parent, worst)
+				parent = worst
+			}
+		}
+	}
+	return { heap, scores }
 }
 
 function unique(values: string[]) {

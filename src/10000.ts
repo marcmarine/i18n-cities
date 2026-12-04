@@ -3,9 +3,12 @@ import { createLoader } from './cities.ts'
 export type {
 	Cities,
 	City,
+	Coordinates,
 	LoadOptions,
 	Locale,
 	Locales,
+	NearbyCity,
+	NearestOptions,
 } from './cities.ts'
 export { LOCALES, resolveLocale } from './cities.ts'
 
