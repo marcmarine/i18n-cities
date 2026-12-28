@@ -16,11 +16,12 @@ import { loadCities } from 'i18n-cities'
 
 const cities = await loadCities({ locale: 'es', size: 10000 })
 
-cities.search('londres')
-// [{ id: 2643743, name: 'Londres', region: 'Inglaterra',
-//    country: 'Reino Unido', countryCode: 'GB', continent: 'Europa',
-//    continentCode: 'EU', latitude: 51.50853, longitude: -0.12574,
-//    population: 8961989, timezone: 'Europe/London' }, …]
+cities.search('barcelona')
+// [{ id: 3128760, name: 'Barcelona', region: 'Cataluña',
+//    regionCode: 'ES.56', country: 'España', countryCode: 'ES',
+//    continent: 'Europa', continentCode: 'EU', latitude: 41.38879,
+//    longitude: 2.15899, population: 1686208,
+//    timezone: 'Europe/Madrid' }, …]
 ```
 
 ## Languages
@@ -111,6 +112,27 @@ The coordinates are indexed on the first call, so lists that are never asked for
 
 The `timezone` of the nearest city is a guess for the point: near a time zone border, at sea or in sparsely populated areas the closest city may be in another zone. With `size: 10000` the nearest city may also be far from rural places, since small towns are not listed; to find where someone is, prefer `1000`.
 
+### `cities.continents()`, `cities.countries({ continent? })` and `cities.regions({ country? })`
+
+The places to choose from in a cascading selector, sorted by name in the chosen language. Only those with cities in the list are included, so no option leads nowhere:
+
+```ts
+cities.continents() // [{ code: 'AF', name: 'África' }, …]
+cities.countries({ continent: 'SA' }) // [{ code: 'AR', name: 'Argentina', continentCode: 'SA' }, …]
+cities.regions({ country: 'AR' }) // [{ code: 'AR.01', name: 'Buenos Aires', countryCode: 'AR' }, …]
+cities.list({ region: 'AR.05' }) // Córdoba and the other cities of its region
+```
+
+Some countries, such as Singapore, have no regions: `regions` returns `[]`, so skip that step and list the cities of the country.
+
+### `cities.list({ continent?, country?, region?, limit? })`
+
+The cities that match every given code, largest first. Unknown codes return `[]`. There is no `limit` by default.
+
+A few cities have no region even in countries that do. They are in `list({ country })` but not under any region.
+
+The places are grouped on the first call to any of these methods.
+
 ### `cities.all`
 
 Every city in the list, largest first.
@@ -121,7 +143,8 @@ Every city in the list, largest first.
 type City = {
 	id: number // GeoNames id
 	name: string
-	region: string
+	region: string // empty if GeoNames does not name it
+	regionCode?: string // GeoNames code, e.g. "ES.56"; missing if there is no region
 	country: string
 	countryCode: string // ISO 3166-1 alpha-2
 	continent: string
@@ -134,6 +157,8 @@ type City = {
 ```
 
 Names without a translation keep the GeoNames name.
+
+`regionCode` is the same in every language, but it is not an ISO 3166-2 code (Catalonia is `ES.56`, not `ES-CT`) and may change between versions when GeoNames updates a country's regions. To store a choice, save the `id` of the city.
 
 The continent is the one GeoNames gives the country, so every city in a country shares it: all of Russia is in Europe and all of Turkey in Asia. There is no single America: Mexico, Central America and the Caribbean are in North America (`NA`, “América del Norte” in Spanish) and the rest in South America (`SA`). To show one continent, as is common in Spanish, group both codes:
 

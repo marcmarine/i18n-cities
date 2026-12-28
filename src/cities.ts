@@ -18,6 +18,9 @@ export type City = {
 	id: number
 	name: string
 	region: string
+	// GeoNames code, e.g. "ES.56". Not ISO 3166-2, and it may change when the
+	// data is updated. Missing when GeoNames does not name the region
+	regionCode?: string
 	country: string
 	// ISO 3166-1 alpha-2
 	countryCode: string
@@ -42,6 +45,26 @@ export type NearestOptions = {
 	limit?: number
 	// In km
 	maxDistance?: number
+}
+
+export type Continent = { code: ContinentCode; name: string }
+export type Country = {
+	code: string
+	name: string
+	continentCode: ContinentCode
+}
+export type Region = {
+	code: string
+	name: string
+	countryCode: string
+}
+
+// Codes, not names. A city has to match all the given ones
+export type ListOptions = {
+	continent?: ContinentCode
+	country?: string
+	region?: string
+	limit?: number
 }
 
 // Imports of the translations an app ships, e.g.
@@ -73,6 +96,13 @@ export type Cities = {
 	// The cities closest to a point, nearest first, with their distance in km.
 	// Ties go to the larger city
 	nearest(point: Coordinates, options?: NearestOptions): NearbyCity[]
+	// Continents, countries and regions with cities in the list, sorted by name
+	// in the chosen language
+	continents(): Continent[]
+	countries(options?: { continent?: ContinentCode }): Country[]
+	regions(options?: { country?: string }): Region[]
+	// Largest first. Every match unless there is a `limit`
+	list(options?: ListOptions): City[]
 }
 
 export function resolveLocale(locale = 'en'): Locale {
@@ -144,13 +174,14 @@ function createCities(
 			timezone,
 		] = base.cities[i]
 		const regionCode = `${countryCode}.${admin1}`
-		const baseRegion = base.regions[regionCode] ?? ''
+		const baseRegion = base.regions[regionCode]
 		const baseCountry = base.countries[countryCode] ?? countryCode
 		const continentCode = base.countryContinents[countryCode]
 		const city: City = {
 			id,
 			name: translations.cities[id] ?? baseName,
-			region: translations.regions[regionCode] ?? baseRegion,
+			region: translations.regions[regionCode] ?? baseRegion ?? '',
+			regionCode: baseRegion ? regionCode : undefined,
 			country: translations.countries[countryCode] ?? baseCountry,
 			countryCode,
 			continent:
@@ -170,7 +201,7 @@ function createCities(
 		haystacks[i] = unique([
 			...cityNames,
 			normalize(city.region),
-			normalize(baseRegion),
+			normalize(baseRegion ?? ''),
 			normalize(city.country),
 			normalize(baseCountry),
 		]).join('\n')
@@ -179,6 +210,13 @@ function createCities(
 	// x, y, z of each city on the unit sphere, built on the first call to
 	// `nearest` so lists that are only searched pay nothing for it
 	let points: Float64Array | undefined
+
+	// Also built on the first call that needs it
+	let places: Places | undefined
+	const getPlaces = () => {
+		places ??= groupPlaces(all, locale)
+		return places
+	}
 
 	return {
 		locale,
@@ -230,6 +268,39 @@ function createCities(
 				}))
 		},
 
+		continents() {
+			return [...getPlaces().continents]
+		},
+
+		countries({ continent } = {}) {
+			return getPlaces().countries.filter(
+				(country) =>
+					continent === undefined || country.continentCode === continent,
+			)
+		},
+
+		regions({ country } = {}) {
+			return getPlaces().regions.filter(
+				(region) => country === undefined || region.countryCode === country,
+			)
+		},
+
+		list({ continent, country, region, limit = Infinity } = {}) {
+			let cities: readonly City[] = all
+			if (region !== undefined) {
+				cities = getPlaces().byRegion.get(region) ?? []
+			} else if (country !== undefined) {
+				cities = getPlaces().byCountry.get(country) ?? []
+			}
+			return cities
+				.filter(
+					(city) =>
+						(country === undefined || city.countryCode === country) &&
+						(continent === undefined || city.continentCode === continent),
+				)
+				.slice(0, limit)
+		},
+
 		search(query, { limit = 20 } = {}) {
 			const words = normalize(query).split(/\s+/).filter(Boolean)
 			if (!words.length) return []
@@ -248,6 +319,57 @@ function createCities(
 				.slice(0, limit)
 				.map(({ index }) => all[index])
 		},
+	}
+}
+
+type Places = {
+	continents: Continent[]
+	countries: Country[]
+	regions: Region[]
+	byCountry: Map<string, City[]>
+	byRegion: Map<string, City[]>
+}
+
+function groupPlaces(all: City[], locale: Locale): Places {
+	const continents = new Map<ContinentCode, Continent>()
+	const countries: Country[] = []
+	const regions: Region[] = []
+	const byCountry = new Map<string, City[]>()
+	const byRegion = new Map<string, City[]>()
+
+	for (const city of all) {
+		const { continentCode, countryCode, regionCode } = city
+		const inCountry = byCountry.get(countryCode)
+		if (inCountry) {
+			inCountry.push(city)
+		} else {
+			byCountry.set(countryCode, [city])
+			countries.push({ code: countryCode, name: city.country, continentCode })
+			continents.set(continentCode, {
+				code: continentCode,
+				name: city.continent,
+			})
+		}
+
+		if (!regionCode) continue
+		const inRegion = byRegion.get(regionCode)
+		if (inRegion) {
+			inRegion.push(city)
+		} else {
+			byRegion.set(regionCode, [city])
+			regions.push({ code: regionCode, name: city.region, countryCode })
+		}
+	}
+
+	const { compare } = new Intl.Collator(locale)
+	const byName = (a: { name: string }, b: { name: string }) =>
+		compare(a.name, b.name)
+	return {
+		continents: [...continents.values()].sort(byName),
+		countries: countries.sort(byName),
+		regions: regions.sort(byName),
+		byCountry,
+		byRegion,
 	}
 }
 

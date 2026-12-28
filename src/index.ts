@@ -6,11 +6,15 @@ import type { Size } from './data.ts'
 export type {
 	Cities,
 	City,
+	Continent,
 	ContinentCode,
 	Coordinates,
+	Country,
+	ListOptions,
 	Locale,
 	NearbyCity,
 	NearestOptions,
+	Region,
 	Size,
 } from './cities.ts'
 export { LOCALES, resolveLocale, SIZES } from './cities.ts'

@@ -3,13 +3,17 @@ import { createLoader } from './cities.ts'
 export type {
 	Cities,
 	City,
+	Continent,
 	ContinentCode,
 	Coordinates,
+	Country,
+	ListOptions,
 	LoadOptions,
 	Locale,
 	Locales,
 	NearbyCity,
 	NearestOptions,
+	Region,
 } from './cities.ts'
 export { LOCALES, resolveLocale } from './cities.ts'
 

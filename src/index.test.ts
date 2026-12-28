@@ -73,6 +73,82 @@ describe.each(SIZES)('loadCities, size %d', (size) => {
 		expect((await english).search('madrid europe')).toEqual([])
 	})
 
+	test('gives the region code in any language', async () => {
+		for (const cities of [await english, await spanish]) {
+			expect(cities.search('barcelona')[0].regionCode).toBe('ES.56')
+		}
+	})
+
+	test('has a region code only when the region has a name', async () => {
+		const cities = await spanish
+		expect(
+			cities.all.filter((city) => !city.regionCode !== !city.region),
+		).toEqual([])
+		expect(cities.search('singapore')[0].regionCode).toBeUndefined()
+	})
+
+	test('lists continents by name', async () => {
+		// No city in Antarctica
+		expect((await spanish).continents()).toEqual([
+			{ code: 'AF', name: 'África' },
+			{ code: 'NA', name: 'América del Norte' },
+			{ code: 'SA', name: 'América del Sur' },
+			{ code: 'AS', name: 'Asia' },
+			{ code: 'EU', name: 'Europa' },
+			{ code: 'OC', name: 'Oceanía' },
+		])
+	})
+
+	test('lists the countries of a continent', async () => {
+		const cities = await spanish
+		const countries = cities.countries({ continent: 'SA' })
+		expect(countries[0]).toEqual({
+			code: 'AR',
+			name: 'Argentina',
+			continentCode: 'SA',
+		})
+		expect(countries.every((c) => c.continentCode === 'SA')).toBe(true)
+		expect(cities.countries().length).toBeGreaterThan(countries.length)
+	})
+
+	test('lists the regions of a country', async () => {
+		const cities = await spanish
+		const regions = cities.regions({ country: 'AR' })
+		expect(regions).toContainEqual({
+			code: 'AR.05',
+			name: 'Córdoba',
+			countryCode: 'AR',
+		})
+		expect(regions.every((r) => r.countryCode === 'AR')).toBe(true)
+		expect(cities.regions({ country: 'SG' })).toEqual([])
+		expect(cities.regions({ country: 'XX' })).toEqual([])
+	})
+
+	test('lists the cities of a region, largest first', async () => {
+		const cities = await spanish
+		const expected = cities.all.filter((city) => city.regionCode === 'AR.05')
+		expect(expected[0].name).toBe('Córdoba')
+		expect(cities.list({ region: 'AR.05' })).toEqual(expected)
+		expect(cities.list({ country: 'AR', region: 'AR.05' })).toEqual(expected)
+	})
+
+	test('lists cities that match every filter', async () => {
+		const cities = await spanish
+		expect(cities.list({ continent: 'EU', country: 'AR' })).toEqual([])
+		expect(cities.list({ country: 'ES', region: 'AR.05' })).toEqual([])
+		expect(cities.list({ country: 'XX' })).toEqual([])
+		expect(cities.list({ region: 'XX.01' })).toEqual([])
+		expect(cities.list({ country: 'SG' })).toEqual(
+			cities.all.filter((city) => city.countryCode === 'SG'),
+		)
+	})
+
+	test('lists every city by default, as a copy', async () => {
+		const cities = await spanish
+		expect(cities.list()).toEqual([...cities.all])
+		expect(cities.list()).not.toBe(cities.all)
+	})
+
 	test('leaves out districts and neighbourhoods', async () => {
 		const cities = await english
 		expect(cities.search('ciutat vella')).toEqual([])
