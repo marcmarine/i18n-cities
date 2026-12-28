@@ -42,6 +42,37 @@ describe.each(SIZES)('loadCities, size %d', (size) => {
 		expect(cities.search('madrid')[0]?.country).toBe(spain)
 	})
 
+	test.each([
+		['en', 'Europe', 'North America', 'South America'],
+		['ca', 'Europa', 'Amèrica del Nord', 'Amèrica del Sud'],
+		['de', 'Europa', 'Nordamerika', 'Südamerika'],
+		['es', 'Europa', 'América del Norte', 'América del Sur'],
+		['fr', 'Europe', 'Amérique du Nord', 'Amérique du Sud'],
+		['it', 'Europa', 'America settentrionale', 'America meridionale'],
+		['nl', 'Europa', 'Noord-Amerika', 'Zuid-Amerika'],
+		['pt', 'Europa', 'América do Norte', 'América do Sul'],
+	])('names the continents in %s', async (locale, europe, north, south) => {
+		const cities = await loadCities({ locale, size })
+		const continent = (query: string) => {
+			const [city] = cities.search(query)
+			return [city.continentCode, city.continent]
+		}
+		expect(continent('madrid spain')).toEqual(['EU', europe])
+		expect(continent('mexico city')).toEqual(['NA', north])
+		expect(continent('buenos aires')).toEqual(['SA', south])
+	})
+
+	test('gives every city a continent', async () => {
+		const cities = await spanish
+		expect(
+			cities.all.filter((city) => !city.continentCode || !city.continent),
+		).toEqual([])
+	})
+
+	test('does not search by continent', async () => {
+		expect((await english).search('madrid europe')).toEqual([])
+	})
+
 	test('leaves out districts and neighbourhoods', async () => {
 		const cities = await english
 		expect(cities.search('ciutat vella')).toEqual([])

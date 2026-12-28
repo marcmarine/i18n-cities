@@ -1,6 +1,7 @@
 import {
 	BASE_LOCALE,
 	type BaseData,
+	type ContinentCode,
 	LOCALES,
 	type Locale,
 	type LocaleData,
@@ -9,7 +10,7 @@ import {
 } from './data.ts'
 import { normalize } from './normalize.ts'
 
-export type { Locale, Size }
+export type { ContinentCode, Locale, Size }
 export { LOCALES, SIZES }
 
 export type City = {
@@ -20,6 +21,10 @@ export type City = {
 	country: string
 	// ISO 3166-1 alpha-2
 	countryCode: string
+	// Of the country, so all of Russia is in Europe. Mexico, Central America
+	// and the Caribbean are in North America
+	continent: string
+	continentCode: ContinentCode
 	latitude: number
 	longitude: number
 	population: number
@@ -77,7 +82,12 @@ export function resolveLocale(locale = 'en'): Locale {
 		: 'en'
 }
 
-const noTranslations: LocaleData = { countries: {}, regions: {}, cities: {} }
+const noTranslations: LocaleData = {
+	continents: {},
+	countries: {},
+	regions: {},
+	cities: {},
+}
 
 // Shared by every entry point, so a list and locale are indexed once whichever
 // one loads them
@@ -136,12 +146,17 @@ function createCities(
 		const regionCode = `${countryCode}.${admin1}`
 		const baseRegion = base.regions[regionCode] ?? ''
 		const baseCountry = base.countries[countryCode] ?? countryCode
+		const continentCode = base.countryContinents[countryCode]
 		const city: City = {
 			id,
 			name: translations.cities[id] ?? baseName,
 			region: translations.regions[regionCode] ?? baseRegion,
 			country: translations.countries[countryCode] ?? baseCountry,
 			countryCode,
+			continent:
+				translations.continents[continentCode] ??
+				base.continents[continentCode],
+			continentCode,
 			latitude,
 			longitude,
 			population,

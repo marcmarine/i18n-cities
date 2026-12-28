@@ -18,8 +18,9 @@ const cities = await loadCities({ locale: 'es', size: 10000 })
 
 cities.search('londres')
 // [{ id: 2643743, name: 'Londres', region: 'Inglaterra',
-//    country: 'Reino Unido', countryCode: 'GB', latitude: 51.50853,
-//    longitude: -0.12574, population: 8961989, timezone: 'Europe/London' }, …]
+//    country: 'Reino Unido', countryCode: 'GB', continent: 'Europa',
+//    continentCode: 'EU', latitude: 51.50853, longitude: -0.12574,
+//    population: 8961989, timezone: 'Europe/London' }, …]
 ```
 
 ## Languages
@@ -123,6 +124,8 @@ type City = {
 	region: string
 	country: string
 	countryCode: string // ISO 3166-1 alpha-2
+	continent: string
+	continentCode: 'AF' | 'AN' | 'AS' | 'EU' | 'NA' | 'OC' | 'SA'
 	latitude: number
 	longitude: number
 	population: number
@@ -131,6 +134,14 @@ type City = {
 ```
 
 Names without a translation keep the GeoNames name.
+
+The continent is the one GeoNames gives the country, so every city in a country shares it: all of Russia is in Europe and all of Turkey in Asia. There is no single America: Mexico, Central America and the Caribbean are in North America (`NA`, “América del Norte” in Spanish) and the rest in South America (`SA`). To show one continent, as is common in Spanish, group both codes:
+
+```ts
+const isAmerica = city.continentCode === 'NA' || city.continentCode === 'SA'
+```
+
+`search` does not match continent names.
 
 ## Data
 

@@ -10,6 +10,7 @@ import {
 	BASE_LOCALE,
 	type BaseData,
 	type CityRow,
+	type ContinentCode,
 	LOCALES,
 	type LocaleData,
 	SIZES,
@@ -63,13 +64,39 @@ const [citiesZip, admin1File, countryFile, alternateNamesZip] =
 		].map(download),
 	)
 
-// Countries: ISO code → name, and geonameid → ISO code
+// Continents: code → name, and geonameid → code. None of the files above maps
+// one to the other, so they are listed here
+const continents: Record<ContinentCode, string> = {
+	AF: 'Africa',
+	AN: 'Antarctica',
+	AS: 'Asia',
+	EU: 'Europe',
+	NA: 'North America',
+	OC: 'Oceania',
+	SA: 'South America',
+}
+const continentIds = new Map<string, ContinentCode>([
+	['6255146', 'AF'],
+	['6255147', 'AS'],
+	['6255148', 'EU'],
+	['6255149', 'NA'],
+	['6255150', 'SA'],
+	['6255151', 'OC'],
+	['6255152', 'AN'],
+])
+
+// Countries: ISO code → name, ISO code → continent, and geonameid → ISO code
 const countries: Record<string, string> = {}
+const countryContinents: Record<string, ContinentCode> = {}
 const countryIds = new Map<string, string>()
 for await (const line of lines(countryFile)) {
 	if (!line || line.startsWith('#')) continue
 	const cols = line.split('\t')
 	countries[cols[0]] = cols[4]
+	if (!(cols[8] in continents)) {
+		throw new Error(`${cols[0]}: unknown continent "${cols[8]}"`)
+	}
+	countryContinents[cols[0]] = cols[8] as ContinentCode
 	countryIds.set(cols[16], cols[0])
 }
 
@@ -127,7 +154,14 @@ for await (const line of lines(alternateNamesZip, 'alternateNamesV2.txt')) {
 	const names = candidates.get(cols[2])
 	if (!names) continue
 	const id = cols[1]
-	if (!cityIds.has(id) && !regionIds.has(id) && !countryIds.has(id)) continue
+	if (
+		!cityIds.has(id) &&
+		!regionIds.has(id) &&
+		!countryIds.has(id) &&
+		!continentIds.has(id)
+	) {
+		continue
+	}
 	// Colloquial and historic names
 	if (cols[6] === '1' || cols[7] === '1') continue
 	const name = cols[3]
@@ -143,7 +177,7 @@ for await (const line of lines(alternateNamesZip, 'alternateNamesV2.txt')) {
 // preferred one, so a short name wins when it is a shortened form of it
 // ("Cataluña" over "Comunidad Autónoma de Cataluña", "Türkiye" over
 // "Republic of Türkiye"), but not when it is another name ("República
-// Dominicana" over "Santo Domingo")
+// Dominicana" over "Santo Domingo"). Continents follow the same rule
 function choose(id: string, list: Candidate[]) {
 	const preferred = list.find((candidate) => candidate.preferred)
 	if (cityIds.has(id)) {
@@ -212,7 +246,13 @@ for (const size of SIZES) {
 		const code = `${city[4]}.${city[5]}`
 		if (allRegions[code]) regions[code] = allRegions[code]
 	}
-	const data: BaseData = { countries, regions, cities: list }
+	const data: BaseData = {
+		continents,
+		countryContinents,
+		countries,
+		regions,
+		cities: list,
+	}
 	await writeData(`cities-${size}.ts`, 'BaseData', data)
 	console.log(`  ${list.length} cities`)
 }
@@ -221,12 +261,21 @@ for (const size of SIZES) {
 // cities1000 also has some smaller towns (administrative seats), which no
 // list includes
 for (const [locale, names] of candidates) {
-	const data: LocaleData = { countries: {}, regions: {}, cities: {} }
+	const data: LocaleData = {
+		continents: {},
+		countries: {},
+		regions: {},
+		cities: {},
+	}
 	for (const [id, list] of names) {
 		const name = choose(id, list)
+		const continent = continentIds.get(id)
 		const country = countryIds.get(id)
 		const region = regionIds.get(id)
-		if (country) {
+		if (continent) {
+			if (differs(name, continents[continent]))
+				data.continents[continent] = name
+		} else if (country) {
 			if (differs(name, countries[country])) data.countries[country] = name
 		} else if (region) {
 			if (differs(name, allRegions[region])) data.regions[region] = name

@@ -6,6 +6,7 @@ import type { Size } from './data.ts'
 export type {
 	Cities,
 	City,
+	ContinentCode,
 	Coordinates,
 	Locale,
 	NearbyCity,
